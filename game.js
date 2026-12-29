@@ -39,8 +39,8 @@ const M = {
   dio:    { n: 'Диод', k: 'L', c: 4, i: '↪️', nomerge: 1, d: () => 'Поворачивает чтение платы в сторону стрелки. Колесо мыши или E над диодом — повернуть. Чтение останавливается на краю платы, на другом триггере или когда пошло по кругу.' },
   mir:    { n: 'Зеркало', k: 'L', c: 7, i: '🪞', d: () => 'Копия модуля прямо над ним, на своём уровне. Диод копируется вместе с направлением. Излучатель копируется вместе со всеми модификаторами, которые он получает в верхней строке; модификаторы своей строки добавляются сверху.' },
 };
-const BASE = ['timer', 'fast', 'kill', 'bullet', 'shot', 'laser', 'mortar', 'amp', 'double', 'pierce', 'burn', 'det', 'res', 'dio'];
-const LOCKED = ['homing', 'spark', 'hurt', 'slow', 'orb', 'crit', 'charge', 'bounce', 'nova', 'mir', 'prox', 'blast', 'shield', 'count'];
+const BASE = ['timer', 'fast', 'kill', 'bullet', 'shot', 'laser', 'mortar', 'amp', 'double', 'pierce', 'burn', 'det', 'res'];
+const LOCKED = ['homing', 'spark', 'hurt', 'slow', 'dio', 'orb', 'crit', 'charge', 'bounce', 'nova', 'mir', 'prox', 'blast', 'shield', 'count'];
 
 const E = {
   grunt:  { n: 'Рой', hp: 10, spd: 55, r: 7, dmg: 4, b: 1, cost: 1, from: 1, col: '#c08a6a' },
