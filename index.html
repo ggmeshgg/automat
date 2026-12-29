@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Автомат</title>
+<style>
+body{margin:0;background:#0d1016;color:#cdd6e4;font:13px/1.4 system-ui,sans-serif;user-select:none}
+#wrap{display:flex;gap:10px;padding:10px;justify-content:center}
+#left{width:862px;display:flex;flex-direction:column;gap:8px;position:relative}
+canvas{background:#131824;border:1px solid #2a3244;border-radius:6px;display:block}
+#side{width:410px;display:flex;flex-direction:column;gap:8px}
+.box{background:#161c29;border:1px solid #2a3244;border-radius:6px;padding:8px}
+h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#7f8ba3;font-weight:600}
+.grid{display:grid;gap:4px;grid-template-columns:repeat(8,44px)}
+.cell{width:44px;height:44px;box-sizing:border-box;border:1px solid #2f394d;border-radius:5px;background:#0f141e;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:17px;line-height:1.1;cursor:pointer;position:relative}
+.cell small{font-size:8px;color:#b8c2d6}
+.cell.off{visibility:hidden}
+.T{background:#17331f;border-color:#2f7a45}.E{background:#3a1a1a;border-color:#a04040}.M{background:#16263f;border-color:#3b6bb0}.L{background:#2c1d3d;border-color:#7b4fb0}
+.dead{opacity:.4}.sel{outline:2px solid #ffd54a}.fl{filter:brightness(2)}
+.lv{position:absolute;top:0;right:2px;font-size:9px;color:#ffd54a}
+.pr{position:absolute;bottom:0;right:2px;font-size:9px;color:#ffd54a}
+.poor{opacity:.45}.mg{box-shadow:0 0 0 2px #6de36d,0 0 8px #6de36d}
+button{background:#232c40;color:#cdd6e4;border:1px solid #3a4662;border-radius:5px;padding:4px 8px;font:inherit;cursor:pointer}
+button:hover{background:#2d3954}button.on{border-color:#ffd54a;color:#ffd54a}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#hud b{color:#fff;font-size:15px}.sc{color:#ffd54a}.hp{color:#ff7a6b}.sh{color:#6fd3e8}
+#info{min-height:92px}#info b{color:#fff}.dim{color:#7f8ba3}
+#ov{position:absolute;inset:0;background:rgba(10,13,20,.93);border-radius:6px;padding:26px 44px;overflow:auto;font-size:14px}
+#ov h1{margin:0 0 8px;font-size:26px;color:#fff}#ov li{margin:3px 0}#ov button{font-size:15px;padding:8px 18px;margin:8px 6px 0 0}
+.tg{display:inline-block;padding:0 5px;border-radius:3px;border:1px solid}
+</style></head><body>
+<div id="wrap">
+  <div id="left"><canvas id="cv" width="860" height="540"></canvas><div class="box" id="info"></div><div id="ov"></div></div>
+  <div id="side"></div>
+</div>
+<script src="game.js"></script>
+<script>
+const A = Automat, cv = document.getElementById('cv'), x = cv.getContext('2d'), side = document.getElementById('side'),
+  info = document.getElementById('info'), ov = document.getElementById('ov');
+const KN = { T: 'триггер', E: 'излучатель', M: 'модификатор', L: 'связь' };
+const TC = { K: '#ffd54a', E: '#5fd4ff', X: '#ff8a3d', H: '#ff5a4a', D: '#ffffff' };
+let meta; try { meta = JSON.parse(localStorage.automat); } catch (e) {}
+meta = meta || { un: [], best: 0, runs: 0, asc: 0 };
+let g = null, paused = true, speed = 1, sel = null, hov = null, note = '', ascPick = 0;
+const save = () => localStorage.automat = JSON.stringify(meta);
+const key = l => l.join(','), same = (a, b) => a && b && key(a) === key(b);
+
+function resTxt(r) { return Object.entries(r).map(([k, v]) => `${A.TN[k]} ${v < 1 ? '−' : '+'}${Math.abs(Math.round((v - 1) * 100))}%`).join(', '); }
+function waveTxt(w) {
+  const n = {}; w.list.forEach(id => n[id] = (n[id] || 0) + 1);
+  return Object.entries(n).map(([id, c]) => { const e = A.E[id], r = id === 'boss' ? { [w.bossRes]: .5 } : e.res;
+    return `<span style="color:${e.col}">●</span> ${e.n}×${c}${r ? ` <span class=dim>(${resTxt(r)})</span>` : ''}`; }).join(' &nbsp; ') + (w.side != null ? ' <span class=dim>— с одной стороны</span>' : '');
+}
+function cell(c, loc, extra) {
+  const at = `data-l="${loc}"`;
+  if (!c) return `<div class="cell ${extra || ''} ${same(sel, loc.split(',').map((v, i) => i ? +v : v)) ? 'sel' : ''}" ${at}></div>`;
+  const d = A.M[c.id], onBoard = loc[0] === 'b';
+  if (mt && mt.loc !== loc && c.id === mt.id && c.lvl === mt.lvl && c.lvl < 3) extra = (extra || '') + ' mg';
+  return `<div class="cell ${d.k} ${extra || ''} ${onBoard && !c.live ? 'dead' : ''} ${g.t - c.flash < .1 ? 'fl' : ''} ${sel && key(sel) === loc ? 'sel' : ''}" ${at}>${d.i}${c.as ? A.M[c.as].i : ''}<small>${c.as ? '=' + A.M[c.as].n.slice(0, 5) : d.n.slice(0, 6)}</small>${c.lvl > 1 ? `<span class=lv>${'★'.repeat(c.lvl - 1)}</span>` : ''}</div>`;
+}
+let mt = null, own = new Set();
+function ui() {
+  if (!g) { side.innerHTML = ''; return; }
+  const ml = sel || hov; mt = null;
+  if (ml) { if (ml[0] === 's') { if (g.shop[ml[1]]) mt = { id: g.shop[ml[1]], lvl: 1, loc: '' }; } else { const c = ml[0] === 'b' ? g.board[ml[1]][ml[2]] : g.bench[ml[1]]; if (c) mt = { id: c.id, lvl: c.lvl, loc: key(ml) }; } }
+  own = new Set(); for (const c of g.board.flat().concat(g.bench)) if (c && c.lvl === 1) own.add(c.id);
+  let h = `<div class="box" id="hud"><div class=row><span>Волна <b>${g.wave}</b>/${g.last}</span><span class=hp>Ядро <b>${Math.ceil(g.hp)}</b></span><span class=sh>Щит <b>${Math.floor(g.shield)}</b></span><span class=sc>Лом <b>${g.scrap}</b></span><span class=dim>Угроза ${g.asc}</span></div>
+  <div class=row style="margin-top:6px"><button data-a=pause class="${paused ? 'on' : ''}">${paused ? '▶ Пуск' : '⏸ Пауза'} [пробел]</button>${[1, 2, 4].map((s, i) => `<button data-a=sp${s} class="${speed === s ? 'on' : ''}">×${s} [${i + 1}]</button>`).join('')}<button data-a=next>Волну сейчас [N]</button></div></div>`;
+  h += `<div class=box><h4>${g.next ? `Следующая волна ${g.next.w} через ${Math.max(0, Math.ceil(g.waveT))} с` : 'Последняя волна'}</h4>${g.next ? waveTxt(g.next) : 'Добей всех.'}</div>`;
+  h += `<div class=box><h4>Магазин — зелёная рамка: такой уже есть, можно слить в ★</h4><div class=grid style="grid-template-columns:repeat(5,44px) 1fr">` +
+    g.shop.map((id, i) => id ? `<div class="cell ${A.M[id].k} ${g.scrap < A.M[id].c ? 'poor' : ''} ${own.has(id) ? 'mg' : ''}" data-l="s,${i}">${A.M[id].i}<small>${A.M[id].n.slice(0, 6)}</small><span class=pr>${A.M[id].c}</span></div>` : `<div class=cell></div>`).join('') +
+    `<button data-a=reroll>Обновить за ${g.rr} [R]</button></div></div>`;
+  h += `<div class=box><h4>Запас</h4><div class=grid>${g.bench.map((c, i) => cell(c, 'h,' + i)).join('')}</div></div>`;
+  h += `<div class=box><h4>Плата — строки читаются слева направо</h4><div class=grid>`;
+  for (let r = 0; r < g.rows; r++) for (let c = 0; c < 8; c++) h += cell(g.board[r][c], `b,${r},${c}`, c >= g.cols ? 'off' : '');
+  const cc = A.colCost(g), rc = A.rowCost(g);
+  h += `</div><div class=row style="margin-top:8px">${cc != null ? `<button data-a=col>+столбец за ${cc}</button>` : ''}${rc != null ? `<button data-a=rowx>+строка за ${rc}</button>` : ''}<button data-a=repair>Ремонт +25 за 10</button></div>
+  <div class=dim style="margin-top:6px">Клик — взять, клик — поставить / поменять / слить одинаковые. Правый клик — продать.</div></div>`;
+  side.innerHTML = h;
+  // подсказка
+  const l = hov || sel; let t = note ? `<div style="color:#ffd54a">${note}</div>` : '';
+  if (l) {
+    let c = null, id = null;
+    if (l[0] === 's') id = g.shop[l[1]]; else { c = l[0] === 'b' ? g.board[l[1]][l[2]] : g.bench[l[1]]; id = c && c.id; }
+    if (id) { const d = A.M[id], p = c ? c.pow : 1;
+      t += `<b>${d.i} ${d.n}</b> <span class="tg ${d.k}">${KN[d.k]}</span>${c ? ` ур. ${c.lvl}${p !== A.LV[c.lvl - 1] ? `, мощность ×${p.toFixed(2)}` : ''}` : ` — цена ${d.c}`}<br>${d.d(p)}${(c ? c.lvl < 3 : own.has(id)) ? `<br><span style="color:#6de36d">${c ? 'Положи на такой же модуль того же уровня' : 'У тебя уже есть такой: купи и положи поверх'} — сольются в ${'★'.repeat(c ? c.lvl : 1)} (мощность ×${A.LV[c ? c.lvl : 1]}).</span>` : ''}${c && c.as ? `<br>Сейчас копирует: <b>${A.M[c.as].i} ${A.M[c.as].n}${c.pre ? ' + ' + c.pre.map(q => A.M[q.id].i + ' ' + A.M[q.id].n).join(', ') : ''}</b> — ${A.M[c.as].d(p)}` : ''}`;
+      if (c) t += `<br><span class=dim>Нанесено урона: ${Math.round(c.dmg)} · продажа: ${A.sellVal(c)}${l[0] === 'b' && !c.live ? ' · <span style="color:#ff7a6b">не подключён: слева в строке нет триггера' + (id === 'mir' ? ' или сверху нечего копировать' : '') + '</span>' : ''}</span>`;
+    }
+  }
+  info.innerHTML = t || '<span class=dim>Наведи на модуль, чтобы увидеть описание. Триггер запускает всё правее себя до следующего триггера; модификаторы копятся и уходят в ближайший излучатель справа.</span>';
+}
+
+function act(a) {
+  if (!g) return;
+  if (a === 'pause') paused = !paused; else if (a.startsWith('sp')) speed = +a.slice(2);
+  else if (a === 'next') A.callNext(g); else if (a === 'reroll') A.reroll(g) || say('Не хватает лома');
+  else if (a === 'col') A.expand(g, 'col') || say('Не хватает лома'); else if (a === 'rowx') A.expand(g, 'row') || say('Не хватает лома');
+  else if (a === 'repair') A.repair(g) || say('Не хватает лома или ядро целое');
+  ui();
+}
+function say(s) { note = s; setTimeout(() => { if (note === s) note = ''; }, 1500); return true; }
+const locOf = el => { const e = el.closest('[data-l]'); return e ? e.dataset.l.split(',').map((v, i) => i ? +v : v) : null; };
+side.addEventListener('mousedown', e => {
+  if (!g || g.over) return;
+  const b = e.target.closest('[data-a]'); if (b) return act(b.dataset.a);
+  const l = locOf(e.target); if (!l) return;
+  if (e.button === 2) { if (l[0] !== 's') { A.sell(g, l); sel = null; } }
+  else if (l[0] === 's') { if (!A.buy(g, l[1])) say(g.bench.indexOf(null) < 0 ? 'Запас полон' : 'Не хватает лома'); }
+  else if (sel) { if (!same(sel, l)) A.move(g, sel, l); sel = null; }
+  else if ((l[0] === 'b' ? g.board[l[1]][l[2]] : g.bench[l[1]])) sel = l;
+  ui();
+});
+side.addEventListener('contextmenu', e => e.preventDefault());
+side.addEventListener('mouseover', e => { hov = locOf(e.target); });
+addEventListener('keydown', e => {
+  if (!g) return;
+  const k = e.code;
+  if (k === 'Space') { e.preventDefault(); act('pause'); } else if (k === 'Digit1') act('sp1'); else if (k === 'Digit2') act('sp2'); else if (k === 'Digit3') act('sp4');
+  else if (k === 'KeyR') act('reroll'); else if (k === 'KeyN') act('next'); else if (k === 'Escape') { sel = null; ui(); }
+});
+
+function draw() {
+  x.clearRect(0, 0, 860, 540);
+  if (!g) return;
+  const { CX, CY } = g;
+  x.strokeStyle = '#1c2333'; x.lineWidth = 1;
+  for (const r of [80, 160, 240, 320, 400]) { x.beginPath(); x.arc(CX, CY, r, 0, 7); x.stroke(); }
+  for (const f of g.fx) {
+    f.t -= 1 / 60; if (f.t <= 0) continue;
+    x.globalAlpha = Math.min(1, f.t * 5);
+    if (f.line) { x.strokeStyle = '#d86ad0'; x.lineWidth = 2; x.beginPath(); x.moveTo(f.x, f.y); x.lineTo(CX, CY); x.stroke(); }
+    else { x.strokeStyle = TC[f.ty] || '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(f.x, f.y, f.r * (1 - f.t), 0, 7); x.stroke(); }
+  }
+  x.globalAlpha = 1;
+  for (const e of g.en) {
+    const d = A.E[e.id];
+    x.fillStyle = d.col; x.beginPath(); x.arc(e.x, e.y, e.r, 0, 7); x.fill();
+    if (e.burnT > 0) { x.strokeStyle = '#ff8a3d'; x.lineWidth = 2; x.stroke(); }
+    if (e.slow > 0) { x.strokeStyle = '#9fe3ff'; x.lineWidth = 2; x.beginPath(); x.arc(e.x, e.y, e.r + 2, 0, 7); x.stroke(); }
+    if (e.hp < e.max) { x.fillStyle = '#000'; x.fillRect(e.x - e.r, e.y - e.r - 6, e.r * 2, 3); x.fillStyle = '#6de36d'; x.fillRect(e.x - e.r, e.y - e.r - 6, e.r * 2 * Math.max(0, e.hp / e.max), 3); }
+  }
+  for (const p of g.pr) {
+    x.strokeStyle = x.fillStyle = TC[p.ty]; x.lineWidth = 2;
+    if (p.orb) { x.beginPath(); x.arc(p.x, p.y, 5, 0, 7); x.fill(); }
+    else { x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x - p.vx * .025, p.y - p.vy * .025); x.stroke(); }
+  }
+  // ядро
+  x.fillStyle = '#232c40'; x.strokeStyle = '#8fa3c8'; x.lineWidth = 2; x.beginPath();
+  for (let i = 0; i < 6; i++) x.lineTo(CX + Math.cos(i * Math.PI / 3) * 16, CY + Math.sin(i * Math.PI / 3) * 16);
+  x.closePath(); x.fill(); x.stroke();
+  x.strokeStyle = '#ff7a6b'; x.lineWidth = 3; x.beginPath(); x.arc(CX, CY, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.hp / g.maxhp); x.stroke();
+  if (g.shield > 0) { x.strokeStyle = '#6fd3e8'; x.beginPath(); x.arc(CX, CY, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.shield / 50); x.stroke(); }
+  if (paused && !g.over) { x.fillStyle = '#ffd54a'; x.font = '600 14px system-ui'; x.fillText('ПАУЗА — плату можно паять и на паузе', 12, 22); }
+}
+
+function menu(end) {
+  let h = '';
+  if (end) {
+    const n = A.unlockCount(g.wave, g.won), got = A.LOCKED.filter(id => !meta.un.includes(id)).slice(0, n);
+    meta.un.push(...got); meta.runs++; meta.best = Math.max(meta.best, g.wave);
+    if (g.won) { meta.asc = Math.max(meta.asc, g.asc + 1); }
+    save();
+    h += `<h1>${g.won ? 'Ядро выстояло' : 'Ядро разрушено'}</h1><p>Волна ${g.wave} из ${g.last}, уничтожено ${g.kills}.</p>`;
+    h += got.length ? `<p>Новые модули в магазине:</p><ul>${got.map(id => `<li><b>${A.M[id].i} ${A.M[id].n}</b> <span class="tg ${A.M[id].k}">${KN[A.M[id].k]}</span> — ${A.M[id].d(1)}</li>`).join('')}</ul>`
+      : `<p class=dim>${meta.un.length >= A.LOCKED.length ? 'Все модули открыты.' : 'Новые модули открываются за 5-ю, 10-ю, 15-ю волну и за победу.'}</p>`;
+    if (g.won) h += `<p>Открыт уровень угрозы ${g.asc + 1}: враги на 30% крепче. Выбирается на этом экране, по желанию.</p>`;
+  } else {
+    h += `<h1>Автомат</h1><p>Ты не стреляешь. Ты паяешь плату, а она стреляет сама.</p><ul>
+    <li>Строка платы читается слева направо. <span class="tg T">Триггер</span> запускает всё, что правее него, до следующего триггера.</li>
+    <li><span class="tg M">Модификаторы</span> копятся и уходят в ближайший <span class="tg E">излучатель</span> справа.</li>
+    <li><b>Детонатор</b> превращает остаток строки в заряд, который срабатывает в точке попадания.</li>
+    <li><span class="tg L">Связи</span> работают по вертикали: резонатор усиливает модули над и под собой.</li>
+    <li>Два одинаковых модуля одного уровня сливаются в ★. Потом ★ + ★ дают ★★.</li>
+    <li>У врагов разная защита от кинетики, энергии и взрыва. Состав следующей волны виден заранее — перепаивай.</li>
+    <li>20 волн, боссы на 10-й и 20-й. Сила между забегами не копится, открываются только новые модули.</li></ul>`;
+  }
+  h += `<p class=dim>Открыто модулей: ${A.BASE.length + meta.un.length} из ${A.BASE.length + A.LOCKED.length} · забегов: ${meta.runs} · рекорд: волна ${meta.best}</p>`;
+  ascPick = Math.min(ascPick, meta.asc);
+  if (meta.asc > 0) h += `<p>Угроза: ${Array.from({ length: meta.asc + 1 }, (_, i) => `<button data-asc=${i} class="${i === ascPick ? 'on' : ''}">${i}</button>`).join('')}</p>`;
+  h += `<button data-go=1>${end ? 'Ещё забег' : 'Начать'}</button>`;
+  ov.innerHTML = h; ov.style.display = 'block';
+}
+ov.addEventListener('click', e => {
+  if (e.target.dataset.asc) { ascPick = +e.target.dataset.asc; menu(false); }
+  if (e.target.dataset.go) { g = A.newGame({ asc: ascPick, pool: A.BASE.concat(meta.un) }); window.g = g; paused = true; sel = null; ov.style.display = 'none'; ui(); }
+});
+
+let last = performance.now(), uiT = 0, ended = false;
+function frame(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (g && !g.over) {
+    ended = false;
+    if (!paused) for (let i = 0; i < speed; i++) A.step(g, 1 / 60);
+    uiT += dt; if (uiT > .1) { uiT = 0; ui(); }
+  } else if (g && !ended) { ended = true; ui(); menu(true); }
+  draw(); requestAnimationFrame(frame);
+}
+menu(false); requestAnimationFrame(frame);
+</script></body></html>
