@@ -218,7 +218,7 @@ function hitE(g, p, e) {
   p.dead = true;
 }
 
-// Удар врага вплотную, не поглощённый щитом целиком, уничтожает случайный модуль на плате.
+// Удар босса вплотную, не поглощённый щитом целиком, уничтожает случайный модуль на плате.
 function knock(g) {
   if (g.t < g.knockT) return;
   const cells = [];
@@ -267,7 +267,7 @@ function step(g, dt) {
     if (d.heal) { e.ht -= dt; if (e.ht <= 0) { e.ht = .5; for (const o of g.en) if (o !== e && o.hp > 0 && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < 8100) o.hp = Math.min(o.max, o.hp + o.max * .04 + 2); } }
     if (d.range && ds < d.range) { e.st -= dt; if (e.st <= 0) { e.st = 1.8; hurt(g, e.dmg * .4); g.fx.push({ x: e.x, y: e.y, line: 1, t: .15 }); } }
     else { const v = e.spd * (1 - e.slow) * dt; e.x += dx / ds * v; e.y += dy / ds * v; }
-    if (ds < e.r + 16) { if (g.shield < e.dmg) knock(g); hurt(g, e.dmg); e.hp = 0; e.gone = true; g.fx.push({ x: e.x, y: e.y, r: 22, t: .3, ty: 'H' }); }
+    if (ds < e.r + 16) { if (e.id === 'boss' && g.shield < e.dmg) knock(g); hurt(g, e.dmg); e.hp = 0; e.gone = true; g.fx.push({ x: e.x, y: e.y, r: 22, t: .3, ty: 'H' }); }
   }
 
   for (let i = 0; i < g.pr.length; i++) {
