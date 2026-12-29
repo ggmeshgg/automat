@@ -13,7 +13,7 @@ const M = {
   hurt:   { n: 'Рефлекс', k: 'T', c: 5, i: '💢', ev: 'hurt', icd: .4, mul: 3, d: p => `Когда ядро получает удар, не чаще раза в ${f(.4 / p)} с. Урон ×3.` },
   charge: { n: 'Накопитель', k: 'T', c: 6, i: '🔋', per: 4, mul: 5, d: p => `Срабатывает каждые ${f(4 / p)} с, урон ×5.` },
   prox:   { n: 'Сторож', k: 'T', c: 5, i: '👁', per: .4, mul: 1, prox: 150, d: p => `Каждые ${f(.4 / p)} с, но только пока враг вплотную к ядру.` },
-  count:  { n: 'Счётчик', k: 'T', c: 7, i: '🔢', ev: 'shot', cnt: 8, mul: 3, d: p => `После каждых ${Math.max(2, Math.round(8 / p))} залпов ядра. Урон ×3.` },
+  count:  { n: 'Счётчик', k: 'T', c: 7, i: '🔢', ev: 'shot', cnt: 8, icd: .4, mul: 3, d: p => `После каждых ${Math.max(2, Math.round(8 / p))} залпов ядра, но не чаще раза в ${f(.4 / p)} с. Урон ×3. Залп — одно срабатывание любого излучателя на плате; лишние снаряды Дубля и заряды Детонатора не считаются.` },
 
   bullet: { n: 'Пуля', k: 'E', c: 4, i: '🔸', dmg: 10, ty: 'K', spd: 520, life: 1.6, d: p => `Пуля в ближайшего врага: ${f(10 * p)} кинетики.` },
   shot:   { n: 'Дробь', k: 'E', c: 5, i: '🎇', dmg: 4, ty: 'K', num: 5, spread: .5, spd: 480, life: .42, d: p => `5 дробин по ${f(4 * p)} кинетики, короткая дальность.` },
@@ -36,9 +36,10 @@ const M = {
   crit:   { n: 'Крит', k: 'M', c: 5, i: '🎯', f: (m, p) => m.crit += .2 * p, d: p => `Следующий излучатель: ${Math.round(20 * p)}% шанс урона ×3.` },
 
   res:    { n: 'Резонатор', k: 'L', c: 7, i: '📡', d: p => `Модули прямо над и под ним получают +${Math.round(50 * p)}% мощности.` },
-  mir:    { n: 'Зеркало', k: 'L', c: 7, i: '🪞', d: () => 'Копия модуля прямо над ним, на своём уровне. Излучатель копируется вместе со всеми модификаторами, которые он получает в верхней строке; модификаторы своей строки добавляются сверху.' },
+  dio:    { n: 'Диод', k: 'L', c: 4, i: '↪️', nomerge: 1, d: () => 'Поворачивает чтение платы в сторону стрелки. Колесо мыши или E над диодом — повернуть. Чтение останавливается на краю платы, на другом триггере или когда пошло по кругу.' },
+  mir:    { n: 'Зеркало', k: 'L', c: 7, i: '🪞', d: () => 'Копия модуля прямо над ним, на своём уровне. Диод копируется вместе с направлением. Излучатель копируется вместе со всеми модификаторами, которые он получает в верхней строке; модификаторы своей строки добавляются сверху.' },
 };
-const BASE = ['timer', 'fast', 'kill', 'bullet', 'shot', 'laser', 'mortar', 'amp', 'double', 'pierce', 'burn', 'det', 'res'];
+const BASE = ['timer', 'fast', 'kill', 'bullet', 'shot', 'laser', 'mortar', 'amp', 'double', 'pierce', 'burn', 'det', 'res', 'dio'];
 const LOCKED = ['homing', 'spark', 'hurt', 'slow', 'orb', 'crit', 'charge', 'bounce', 'nova', 'mir', 'prox', 'blast', 'shield', 'count'];
 
 const E = {
@@ -49,10 +50,24 @@ const E = {
   split:  { n: 'Делитель', hp: 45, spd: 42, r: 11, dmg: 8, b: 2, cost: 4, from: 5, col: '#7ccf6a', split: 3 },
   spit:   { n: 'Плевун', hp: 26, spd: 50, r: 9, dmg: 8, b: 3, cost: 3.5, from: 6, col: '#d86ad0', range: 220 },
   heal:   { n: 'Узел', hp: 55, spd: 38, r: 10, dmg: 8, b: 4, cost: 5, from: 8, col: '#5be08f', heal: 1 },
+  ghost:  { n: 'Фантом', hp: 30, spd: 60, r: 9, dmg: 9, b: 3, cost: 3.5, from: 7, col: '#b9a7ff', phase: 170, tip: 'неуязвим, пока не подойдёт к ядру вплотную' },
+  siege:  { n: 'Осадник', hp: 70, spd: 36, r: 12, dmg: 14, b: 5, cost: 5.5, from: 9, col: '#ff9d5c', range: 260, siege: 1, tip: 'неуязвим на ходу; встаёт вдали и обстреливает ядро' },
+  echo:   { n: 'Эхо', hp: 60, spd: 34, r: 11, dmg: 10, b: 5, cost: 5, from: 8, col: '#ff5ea8', echo: 40, tip: 'считает твои снаряды: за каждые 40 бьёт лучом по ядру, не чаще двух раз в секунду' },
   boss:   { n: 'Колосс', hp: 900, spd: 20, r: 26, dmg: 60, b: 40, cost: 0, from: 99, col: '#e0483e' },
 };
 
-const mk = (id, lvl) => ({ id, lvl: lvl || 1, cd: 0, acc: 0, flash: -9, dmg: 0, pow: 1, live: false });
+// Форсаж: звёздный модуль даёт свою мощность, только пока за каждое срабатывание платится лом; иначе работает как уровень 1.
+const FUEL = [.03, .08];
+function pw(g, it) {
+  const l = it.c.lvl; if (l < 2) return it.pow;
+  if (!g.boost || g.scrap <= 0) return it.pow0;
+  g.debt += FUEL[l - 2]; g.spent += FUEL[l - 2];
+  while (g.debt >= 1 && g.scrap > 0) { g.scrap--; g.debt--; }
+  return it.pow;
+}
+// мощность, с которой модуль реально работает сейчас (со звёздами — только на форсаже и при наличии лома)
+const effPow = (g, c) => c.lvl > 1 && !(g.boost && g.scrap > 0) ? c.pow - LV[c.lvl - 1] + 1 : c.pow;
+const mk = (id, lvl) => ({ id, lvl: lvl || 1, cd: 0, acc: 0, flash: -9, dmg: 0, pow: 1, live: false, dir: 1 });
 const pick = (g, a) => a[Math.floor(g.rnd() * a.length)];
 
 function newGame(o) {
@@ -61,7 +76,7 @@ function newGame(o) {
   const g = {
     W, H, CX, CY, t: 0, wave: 0, last: 20, hp: 100, maxhp: 100, shield: 0, scrap: 10, rows: 3, cols: 5,
     board: [], bench: Array(8).fill(null), shop: [], rr: 2, en: [], pr: [], fx: [], kills: 0, over: false, won: false,
-    q: [], waveT: 8, ev: { kill: 0, hurt: 0, shot: 0 }, asc: o.asc || 0, pool: o.pool || BASE, progs: [],
+    born: 0, knockT: 0, knocks: [], boost: true, debt: 0, spent: 0, q: [], waveT: 8, ev: { kill: 0, hurt: 0, shot: 0 }, asc: o.asc || 0, pool: o.pool || BASE, progs: [],
     rnd() { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; },
   };
   for (let r = 0; r < 5; r++) g.board.push(Array(8).fill(null));
@@ -97,39 +112,53 @@ function startWave(g) {
 function spawn(g, id, x, y, res) {
   const d = E[id], w = Math.max(1, g.wave), hm = (1 + .1 * (w - 1) + .018 * (w - 1) * (w - 1)) * (1 + .3 * g.asc);
   g.en.push({ id, x, y, hp: d.hp * hm, max: d.hp * hm, spd: d.spd, r: d.r, dmg: d.dmg * (1 + .05 * w), b: d.b,
-    res: id === 'boss' ? { [res]: .5 } : d.res || {}, burn: 0, burnT: 0, bsrc: null, slow: 0, slowT: 0, ht: 0, st: 1 });
+    res: id === 'boss' ? { [res]: .5 } : d.res || {}, seen: g.born, ch: 0, bt: 0, inv: !!(d.phase || d.siege), burn: 0, burnT: 0, bsrc: null, slow: 0, slowT: 0, ht: 0, st: 1 });
 }
 
 // Разбор платы в программы: триггер + всё правее до следующего триггера.
+const DR = [[0, 1], [1, 0], [0, -1], [-1, 0]]; // → ↓ ← ↑
+function resolve(g, r, c) {
+  const cell = g.board[r][c]; let id = cell.id, pow = LV[cell.lvl - 1], pre = null, dir = cell.dir;
+  for (const dr of [-1, 1]) { const nb = r + dr >= 0 && r + dr < g.rows && g.board[r + dr][c]; if (nb && nb.id === 'res') pow += .5 * LV[nb.lvl - 1]; }
+  cell.pow = pow;
+  if (id === 'mir') {
+    const up = r > 0 && g.board[r - 1][c], uid = up && (up.as || up.id);
+    if (!uid || uid === 'res' || uid === 'mir') return null;
+    id = uid; cell.as = id;
+    if (id === 'dio') cell.adir = dir = up.id === 'dio' ? up.dir : up.adir;
+    // излучатель копируется вместе с модификаторами, которые он получает на своём пути
+    if (M[id].k === 'E' && up.feed && up.feed.length) cell.pre = pre = up.feed;
+  }
+  return { c: cell, id, pow, pow0: pow - LV[cell.lvl - 1] + 1, pre, dir };
+}
+// Разбор платы: от каждого триггера курсор идёт вправо, диоды поворачивают его; стоп на краю, на другом триггере или в цикле.
 function build(g) {
-  g.progs = [];
-  for (let r = 0; r < 5; r++) for (let c = 0; c < 8; c++) { const x = g.board[r][c]; if (x) { x.live = false; x.as = null; x.pre = null; x.feed = null; x.pow = LV[x.lvl - 1]; } }
-  for (let r = 0; r < g.rows; r++) {
-    let cur = null, pend = [];
-    for (let c = 0; c < g.cols; c++) {
-      const cell = g.board[r][c]; if (!cell) continue;
-      let id = cell.id, pow = LV[cell.lvl - 1], pre = null;
-      for (const dr of [-1, 1]) { const nb = r + dr >= 0 && r + dr < g.rows && g.board[r + dr][c]; if (nb && nb.id === 'res') pow += .5 * LV[nb.lvl - 1]; }
-      cell.pow = pow;
-      if (id === 'res') { cell.live = true; continue; }
-      if (id === 'mir') {
-        const up = r > 0 && g.board[r - 1][c], uid = up && (up.as || up.id);
-        if (!uid || M[uid].k === 'L') continue;
-        id = uid; cell.as = id;
-        // излучатель копируется вместе с модификаторами, которые он получает в своей строке
-        if (M[id].k === 'E' && up.feed && up.feed.length) cell.pre = pre = up.feed;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 8; c++) { const x = g.board[r][c]; if (x) { x.live = x.id === 'res'; x.as = null; x.pre = null; x.feed = null; x.pow = LV[x.lvl - 1]; } }
+  for (let pass = 0; pass < 2; pass++) { // второй проход — чтобы зеркала увидели итоговые наборы модификаторов
+    g.progs = [];
+    for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) {
+      const cell = g.board[r][c]; if (!cell || cell.id === 'res' || cell.id === 'dio') continue;
+      const it = resolve(g, r, c); if (!it || M[it.id].k !== 'T') continue;
+      const pr = { t: it, items: [], path: [r + ',' + c] }; g.progs.push(pr); cell.live = true;
+      let y = r, x = c, d = 0, pend = []; const seen = new Set();
+      for (;;) {
+        y += DR[d][0]; x += DR[d][1]; if (y < 0 || y >= g.rows || x < 0 || x >= g.cols) break;
+        const k = y + ',' + x + ',' + d; if (seen.has(k)) break; seen.add(k);
+        const q = g.board[y][x]; if (!q || q.id === 'res') continue;
+        const j = resolve(g, y, x); if (!j) continue;
+        if (j.id === 'dio') { q.live = true; pr.path.push(y + ',' + x); d = j.dir; continue; }
+        const kk = M[j.id].k; if (kk === 'T') break;
+        q.live = true; pr.path.push(y + ',' + x);
+        if (kk === 'M') pend.push(j); else { q.feed = (j.pre || []).concat(pend); pend = []; }
+        pr.items.push(j);
       }
-      const it = { c: cell, id, pow, pre }, k = M[id].k;
-      if (k === 'T') { cur = { t: it, items: [] }; g.progs.push(cur); cell.live = true; pend = []; continue; }
-      if (k === 'M') pend.push({ id, pow }); else { cell.feed = (pre || []).concat(pend); pend = []; }
-      if (cur) { cur.items.push(it); cell.live = true; }
     }
   }
 }
 
 function nearest(g, x, y, skip, maxd) {
   let best = null, bd = maxd ? maxd * maxd : 1e12;
-  for (const e of g.en) { if (e.hp <= 0 || (skip && skip.includes(e))) continue; const d = (e.x - x) ** 2 + (e.y - y) ** 2; if (d < bd) { bd = d; best = e; } }
+  for (const e of g.en) { if (e.hp <= 0 || e.inv || (skip && skip.includes(e))) continue; const d = (e.x - x) ** 2 + (e.y - y) ** 2; if (d < bd) { bd = d; best = e; } }
   return best;
 }
 
@@ -138,9 +167,9 @@ function run(g, items, i, o, mult, depth, skip) {
   for (; i < items.length; i++) {
     const it = items[i], d = M[it.id];
     it.c.flash = g.t;
-    if (d.k === 'M') d.f(m, it.pow);
+    if (d.k === 'M') d.f(m, pw(g, it));
     else {
-      if (it.pre) for (const q of it.pre) M[q.id].f(m, q.pow);
+      if (it.pre) for (const q of it.pre) M[q.id].f(m, pw(g, q));
       emit(g, it, d, m, o, mult, m.pay && depth < 3 ? { items, i: i + 1, depth: depth + 1 } : null, skip);
       if (m.pay) return;
       m = { dmg: 1, count: 1, pierce: 0, burn: 0, pay: false, hom: 0, slow: 0, bounce: 0, blast: 0, crit: 0 };
@@ -149,9 +178,8 @@ function run(g, items, i, o, mult, depth, skip) {
 }
 
 function emit(g, it, d, m, o, mult, pay, skip) {
-  const p = it.pow;
+  const p = pw(g, it);
   if (d.shield) { g.shield = Math.min(50, g.shield + d.shield * p * m.dmg * m.count * mult); return; }
-  if (g.pr.length > 500) return;
   const tgt = nearest(g, o.x, o.y, skip);
   if (!tgt && o.core) return;
   const a = tgt ? Math.atan2(tgt.y - o.y, tgt.x - o.x) : g.rnd() * TAU;
@@ -163,10 +191,11 @@ function emit(g, it, d, m, o, mult, pay, skip) {
       pierce: (d.pierce || 0) + m.pierce, bounce: (d.bounce || 0) + m.bounce, blast: (d.blast || 0) + m.blast,
       burn: m.burn, slow: m.slow, crit: m.crit, hom: m.hom, pay, hit: skip ? skip.slice() : [], src: it.c, dead: false });
   }
+  g.born += n;
   if (o.core) g.ev.shot++;
 }
 
-function dmgE(e, d, ty, src) { d *= e.res[ty] || 1; e.hp -= d; if (src) src.dmg += d; }
+function dmgE(e, d, ty, src) { if (e.inv) return; d *= e.res[ty] || 1; e.hp -= d; if (src) src.dmg += d; }
 
 function hitE(g, p, e) {
   const dm = p.dmg * (p.crit && g.rnd() < p.crit ? 3 : 1);
@@ -189,6 +218,17 @@ function hitE(g, p, e) {
   p.dead = true;
 }
 
+// Удар врага вплотную, не поглощённый щитом целиком, уничтожает случайный модуль на плате.
+function knock(g) {
+  if (g.t < g.knockT) return;
+  const cells = [];
+  for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) if (g.board[r][c]) cells.push([r, c]);
+  if (!cells.length) return;
+  const [r, c] = pick(g, cells), m = g.board[r][c];
+  g.board[r][c] = null;
+  g.knockT = g.t + 1; g.knocks.push({ id: m.id, lvl: m.lvl, r, c, t: g.t, lost: true });
+  build(g);
+}
 function hurt(g, d) {
   const s = Math.min(g.shield, d); g.shield -= s; g.hp -= d - s; g.ev.hurt++;
   if (g.hp <= 0) { g.hp = 0; g.over = true; }
@@ -207,22 +247,27 @@ function step(g, dt) {
   const ev = g.ev; g.ev = { kill: 0, hurt: 0, shot: 0 };
   const core = { x: CX, y: CY, core: true };
   for (const pr of g.progs) {
-    const c = pr.t.c, d = M[pr.t.id], p = pr.t.pow; let fire = false;
+    const c = pr.t.c, d = M[pr.t.id], star = c.lvl > 1 && g.boost && g.scrap > 0, p = star ? pr.t.pow : pr.t.pow0; let fire = false;
     if (c.cd > 0) c.cd -= dt;
     if (d.per) { if (c.cd <= 0 && g.en.length && (!d.prox || nearest(g, CX, CY, null, d.prox))) { c.cd += d.per / p; fire = true; } }
-    else if (d.cnt) { c.acc += ev.shot; if (c.acc >= Math.max(2, Math.round(d.cnt / p))) { c.acc = 0; fire = true; } }
+    else if (d.cnt) { const n = Math.max(2, Math.round(d.cnt / p)); c.acc = Math.min(n, c.acc + ev.shot); if (c.acc >= n && c.cd <= 0) { c.acc = 0; c.cd = d.icd / p; fire = true; } }
     else if (ev[d.ev] > 0 && c.cd <= 0) { c.cd = d.icd / p; fire = true; }
-    if (fire) { c.flash = g.t; run(g, pr.items, 0, core, d.mul, 0, null); }
+    if (fire) { if (star) pw(g, pr.t); c.flash = g.t; run(g, pr.items, 0, core, d.mul, 0, null); }
   }
 
   for (const e of g.en) {
     if (e.burnT > 0) { e.burnT -= dt; e.hp -= e.burn * dt; if (e.bsrc) e.bsrc.dmg += e.burn * dt; }
     if (e.slowT > 0) e.slowT -= dt; else e.slow = 0;
     const d = E[e.id], dx = CX - e.x, dy = CY - e.y, ds = Math.hypot(dx, dy);
+    if (d.phase) e.inv = ds > d.phase; else if (d.siege) e.inv = ds >= d.range;
+    if (d.echo) { // копит заряд от рождённых снарядов и разряжает его лучом в ядро
+      e.ch = Math.min(2 * d.echo, e.ch + g.born - e.seen); e.seen = g.born; e.bt -= dt;
+      if (e.ch >= d.echo && e.bt <= 0) { e.ch -= d.echo; e.bt = .5; hurt(g, 2 * (1 + .05 * g.wave)); g.fx.push({ x: e.x, y: e.y, line: 1, t: .2 }); }
+    }
     if (d.heal) { e.ht -= dt; if (e.ht <= 0) { e.ht = .5; for (const o of g.en) if (o !== e && o.hp > 0 && (o.x - e.x) ** 2 + (o.y - e.y) ** 2 < 8100) o.hp = Math.min(o.max, o.hp + o.max * .04 + 2); } }
     if (d.range && ds < d.range) { e.st -= dt; if (e.st <= 0) { e.st = 1.8; hurt(g, e.dmg * .4); g.fx.push({ x: e.x, y: e.y, line: 1, t: .15 }); } }
     else { const v = e.spd * (1 - e.slow) * dt; e.x += dx / ds * v; e.y += dy / ds * v; }
-    if (ds < e.r + 16) { hurt(g, e.dmg); e.hp = 0; e.gone = true; g.fx.push({ x: e.x, y: e.y, r: 22, t: .3, ty: 'H' }); }
+    if (ds < e.r + 16) { if (g.shield < e.dmg) knock(g); hurt(g, e.dmg); e.hp = 0; e.gone = true; g.fx.push({ x: e.x, y: e.y, r: 22, t: .3, ty: 'H' }); }
   }
 
   for (let i = 0; i < g.pr.length; i++) {
@@ -236,7 +281,7 @@ function step(g, dt) {
       p.x += p.vx * dt; p.y += p.vy * dt;
     }
     for (const e of g.en) {
-      if (e.hp <= 0 || p.hit.includes(e)) continue;
+      if (e.hp <= 0 || e.inv || p.hit.includes(e)) continue;
       const dx = e.x - p.x, dy = e.y - p.y, rr = e.r + 5;
       if (dx * dx + dy * dy < rr * rr) { hitE(g, p, e); if (p.dead) break; }
     }
@@ -257,10 +302,11 @@ const put = (g, l, v) => { if (l[0] === 'b') g.board[l[1]][l[2]] = v; else g.ben
 const sellVal = c => Math.floor(M[c.id].c / 2) * (1 << (c.lvl - 1));
 function move(g, a, b) {
   const x = get(g, a), y = get(g, b); if (!x || x === y) return;
-  if (y && y.id === x.id && y.lvl === x.lvl && x.lvl < 3) { y.lvl++; y.dmg += x.dmg; put(g, a, null); }
+  if (y && y.id === x.id && y.lvl === x.lvl && x.lvl < 3 && !M[x.id].nomerge) { y.lvl++; y.dmg += x.dmg; put(g, a, null); }
   else { put(g, a, y); put(g, b, x); }
   build(g);
 }
+function rotate(g, l, n) { const c = get(g, l); if (!c || c.id !== 'dio') return false; c.dir = (c.dir + n + 4) % 4; build(g); return true; }
 function buy(g, i) {
   const id = g.shop[i], s = g.bench.indexOf(null);
   if (!id || g.scrap < M[id].c || s < 0) return false;
@@ -277,6 +323,6 @@ function repair(g) { if (g.scrap < 10 || g.hp >= g.maxhp) return false; g.scrap 
 function callNext(g) { if (g.wave >= g.last || g.over) return; g.scrap += Math.floor(Math.max(0, g.waveT) / 3); startWave(g); }
 const unlockCount = (wave, won) => (wave >= 15 ? 3 : wave >= 10 ? 2 : wave >= 5 ? 1 : 0) + (won ? 1 : 0);
 
-const api = { M, E, TN, LV, BASE, LOCKED, newGame, step, build, move, buy, sell, sellVal, reroll, expand, repair, callNext, colCost, rowCost, unlockCount };
+const api = { FUEL, effPow, M, E, TN, LV, BASE, LOCKED, newGame, step, build, move, rotate, buy, sell, sellVal, reroll, expand, repair, callNext, colCost, rowCost, unlockCount };
 if (typeof module !== 'undefined') module.exports = api; else root.Automat = api;
 })(this);

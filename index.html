@@ -16,7 +16,7 @@ h4{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;c
 .dead{opacity:.4}.sel{outline:2px solid #ffd54a}.fl{filter:brightness(2)}
 .lv{position:absolute;top:0;right:2px;font-size:9px;color:#ffd54a}
 .pr{position:absolute;bottom:0;right:2px;font-size:9px;color:#ffd54a}
-.poor{opacity:.45}.mg{box-shadow:0 0 0 2px #6de36d,0 0 8px #6de36d}
+.poor{opacity:.45}.pt{box-shadow:inset 0 0 0 2px #ffd54a}.mg{box-shadow:0 0 0 2px #6de36d,0 0 8px #6de36d}
 button{background:#232c40;color:#cdd6e4;border:1px solid #3a4662;border-radius:5px;padding:4px 8px;font:inherit;cursor:pointer}
 button:hover{background:#2d3954}button.on{border-color:#ffd54a;color:#ffd54a}
 .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -46,29 +46,33 @@ function resTxt(r) { return Object.entries(r).map(([k, v]) => `${A.TN[k]} ${v < 
 function waveTxt(w) {
   const n = {}; w.list.forEach(id => n[id] = (n[id] || 0) + 1);
   return Object.entries(n).map(([id, c]) => { const e = A.E[id], r = id === 'boss' ? { [w.bossRes]: .5 } : e.res;
-    return `<span style="color:${e.col}">●</span> ${e.n}×${c}${r ? ` <span class=dim>(${resTxt(r)})</span>` : ''}`; }).join(' &nbsp; ') + (w.side != null ? ' <span class=dim>— с одной стороны</span>' : '');
+    return `<span style="color:${e.col}">●</span> ${e.n}×${c}${r || e.tip ? ` <span class=dim>(${[r && resTxt(r), e.tip].filter(Boolean).join('; ')})</span>` : ''}`; }).join(' &nbsp; ') + (w.side != null ? ' <span class=dim>— с одной стороны</span>' : '');
 }
 function cell(c, loc, extra) {
   const at = `data-l="${loc}"`;
   if (!c) return `<div class="cell ${extra || ''} ${same(sel, loc.split(',').map((v, i) => i ? +v : v)) ? 'sel' : ''}" ${at}></div>`;
   const d = A.M[c.id], onBoard = loc[0] === 'b';
-  if (mt && mt.loc !== loc && c.id === mt.id && c.lvl === mt.lvl && c.lvl < 3) extra = (extra || '') + ' mg';
-  return `<div class="cell ${d.k} ${extra || ''} ${onBoard && !c.live ? 'dead' : ''} ${g.t - c.flash < .1 ? 'fl' : ''} ${sel && key(sel) === loc ? 'sel' : ''}" ${at}>${d.i}${c.as ? A.M[c.as].i : ''}<small>${c.as ? '=' + A.M[c.as].n.slice(0, 5) : d.n.slice(0, 6)}</small>${c.lvl > 1 ? `<span class=lv>${'★'.repeat(c.lvl - 1)}</span>` : ''}</div>`;
+  if (mt && mt.loc !== loc && c.id === mt.id && c.lvl === mt.lvl && c.lvl < 3 && !d.nomerge) extra = (extra || '') + ' mg';
+  if (onBoard && pathSet.has(loc.slice(2))) extra = (extra || '') + ' pt';
+  return `<div class="cell ${d.k} ${extra || ''} ${onBoard && !c.live ? 'dead' : ''} ${g.t - c.flash < .1 ? 'fl' : ''} ${sel && key(sel) === loc ? 'sel' : ''}" ${at}>${c.id === 'dio' ? ARW[c.dir] : d.i}${c.as ? (c.as === 'dio' ? ARW[c.adir] : A.M[c.as].i) : ''}<small>${c.as ? '=' + A.M[c.as].n.slice(0, 5) : d.n.slice(0, 6)}</small>${c.lvl > 1 ? `<span class=lv>${'★'.repeat(c.lvl - 1)}</span>` : ''}</div>`;
 }
-let mt = null, own = new Set();
+let seenK = 0, drain = 0, dT = 0, dS = 0; let mt = null, own = new Set(), pathSet = new Set(); const ARW = ['➡️', '⬇️', '⬅️', '⬆️'];
 function ui() {
   if (!g) { side.innerHTML = ''; return; }
+  if (g.t < dT) { dT = g.t; dS = g.spent; drain = 0; } else if (g.t - dT >= 1) { drain = (g.spent - dS) / (g.t - dT); dT = g.t; dS = g.spent; }
+  if (g.knocks.length !== seenK) { if (g.knocks.length > seenK) { const k = g.knocks[g.knocks.length - 1]; say(`Удар уничтожил модуль: ${A.M[k.id].i} ${A.M[k.id].n}${'★'.repeat(k.lvl - 1)}`); sel = null; } seenK = g.knocks.length; }
   const ml = sel || hov; mt = null;
   if (ml) { if (ml[0] === 's') { if (g.shop[ml[1]]) mt = { id: g.shop[ml[1]], lvl: 1, loc: '' }; } else { const c = ml[0] === 'b' ? g.board[ml[1]][ml[2]] : g.bench[ml[1]]; if (c) mt = { id: c.id, lvl: c.lvl, loc: key(ml) }; } }
-  own = new Set(); for (const c of g.board.flat().concat(g.bench)) if (c && c.lvl === 1) own.add(c.id);
-  let h = `<div class="box" id="hud"><div class=row><span>Волна <b>${g.wave}</b>/${g.last}</span><span class=hp>Ядро <b>${Math.ceil(g.hp)}</b></span><span class=sh>Щит <b>${Math.floor(g.shield)}</b></span><span class=sc>Лом <b>${g.scrap}</b></span><span class=dim>Угроза ${g.asc}</span></div>
-  <div class=row style="margin-top:6px"><button data-a=pause class="${paused ? 'on' : ''}">${paused ? '▶ Пуск' : '⏸ Пауза'} [пробел]</button>${[1, 2, 4].map((s, i) => `<button data-a=sp${s} class="${speed === s ? 'on' : ''}">×${s} [${i + 1}]</button>`).join('')}<button data-a=next>Волну сейчас [N]</button></div></div>`;
+  own = new Set(); for (const c of g.board.flat().concat(g.bench)) if (c && c.lvl === 1 && !A.M[c.id].nomerge) own.add(c.id);
+  pathSet = new Set(); if (ml && ml[0] === 'b') { const pc = g.board[ml[1]][ml[2]]; for (const pr of g.progs) if (pc && pr.path.includes(ml[1] + ',' + ml[2])) pr.path.forEach(k => pathSet.add(k)); }
+  let h = `<div class="box" id="hud"><div class=row><span>Волна <b>${g.wave}</b>/${g.last}</span><span class=hp>Ядро <b>${Math.ceil(g.hp)}</b></span><span class=sh>Щит <b>${Math.floor(g.shield)}</b></span><span class=sc>Лом <b>${g.scrap}</b>${drain > .05 ? ` −${drain.toFixed(1)}/с` : ''}</span><span class=dim>Угроза ${g.asc}</span><span class=dim>Снарядов ${g.pr.length}</span></div>
+  <div class=row style="margin-top:6px"><button data-a=pause class="${paused ? 'on' : ''}">${paused ? '▶ Пуск' : '⏸ Пауза'} [пробел]</button>${[1, 2, 4].map((s, i) => `<button data-a=sp${s} class="${speed === s ? 'on' : ''}">×${s} [${i + 1}]</button>`).join('')}<button data-a=next>Волну сейчас [N]</button><button data-a=boost class="${g.boost ? 'on' : ''}">Форсаж ★ ${g.boost ? 'вкл' : 'выкл'} [F]</button></div></div>`;
   h += `<div class=box><h4>${g.next ? `Следующая волна ${g.next.w} через ${Math.max(0, Math.ceil(g.waveT))} с` : 'Последняя волна'}</h4>${g.next ? waveTxt(g.next) : 'Добей всех.'}</div>`;
   h += `<div class=box><h4>Магазин — зелёная рамка: такой уже есть, можно слить в ★</h4><div class=grid style="grid-template-columns:repeat(5,44px) 1fr">` +
     g.shop.map((id, i) => id ? `<div class="cell ${A.M[id].k} ${g.scrap < A.M[id].c ? 'poor' : ''} ${own.has(id) ? 'mg' : ''}" data-l="s,${i}">${A.M[id].i}<small>${A.M[id].n.slice(0, 6)}</small><span class=pr>${A.M[id].c}</span></div>` : `<div class=cell></div>`).join('') +
     `<button data-a=reroll>Обновить за ${g.rr} [R]</button></div></div>`;
   h += `<div class=box><h4>Запас</h4><div class=grid>${g.bench.map((c, i) => cell(c, 'h,' + i)).join('')}</div></div>`;
-  h += `<div class=box><h4>Плата — строки читаются слева направо</h4><div class=grid>`;
+  h += `<div class=box><h4>Плата — наведи на модуль, чтобы увидеть пути через него</h4><div class=grid>`;
   for (let r = 0; r < g.rows; r++) for (let c = 0; c < 8; c++) h += cell(g.board[r][c], `b,${r},${c}`, c >= g.cols ? 'off' : '');
   const cc = A.colCost(g), rc = A.rowCost(g);
   h += `</div><div class=row style="margin-top:8px">${cc != null ? `<button data-a=col>+столбец за ${cc}</button>` : ''}${rc != null ? `<button data-a=rowx>+строка за ${rc}</button>` : ''}<button data-a=repair>Ремонт +25 за 10</button></div>
@@ -79,8 +83,9 @@ function ui() {
   if (l) {
     let c = null, id = null;
     if (l[0] === 's') id = g.shop[l[1]]; else { c = l[0] === 'b' ? g.board[l[1]][l[2]] : g.bench[l[1]]; id = c && c.id; }
-    if (id) { const d = A.M[id], p = c ? c.pow : 1;
-      t += `<b>${d.i} ${d.n}</b> <span class="tg ${d.k}">${KN[d.k]}</span>${c ? ` ур. ${c.lvl}${p !== A.LV[c.lvl - 1] ? `, мощность ×${p.toFixed(2)}` : ''}` : ` — цена ${d.c}`}<br>${d.d(p)}${(c ? c.lvl < 3 : own.has(id)) ? `<br><span style="color:#6de36d">${c ? 'Положи на такой же модуль того же уровня' : 'У тебя уже есть такой: купи и положи поверх'} — сольются в ${'★'.repeat(c ? c.lvl : 1)} (мощность ×${A.LV[c ? c.lvl : 1]}).</span>` : ''}${c && c.as ? `<br>Сейчас копирует: <b>${A.M[c.as].i} ${A.M[c.as].n}${c.pre ? ' + ' + c.pre.map(q => A.M[q.id].i + ' ' + A.M[q.id].n).join(', ') : ''}</b> — ${A.M[c.as].d(p)}` : ''}`;
+    if (id) { const d = A.M[id], p = c ? A.effPow(g, c) : 1;
+      t += `<b>${d.i} ${d.n}</b> <span class="tg ${d.k}">${KN[d.k]}</span>${c ? ` ур. ${c.lvl}${p !== A.LV[c.lvl - 1] ? `, мощность ×${p.toFixed(2)}` : ''}` : ` — цена ${d.c}`}<br>${d.d(p)}${!d.nomerge && (c ? c.lvl < 3 : own.has(id)) ? `<br><span style="color:#6de36d">${c ? 'Положи на такой же модуль того же уровня' : 'У тебя уже есть такой: купи и положи поверх'} — сольются в ${'★'.repeat(c ? c.lvl : 1)} (мощность ×${A.LV[c ? c.lvl : 1]}).</span>` : ''}${c && c.as ? `<br>Сейчас копирует: <b>${A.M[c.as].i} ${A.M[c.as].n}${c.pre ? ' + ' + c.pre.map(q => A.M[q.id].i + ' ' + A.M[q.id].n).join(', ') : ''}</b> — ${A.M[c.as].d(p)}` : ''}`;
+      if (c && c.lvl > 1) t += `<br><span class=sc>★ работает на форсаже: ${A.FUEL[c.lvl - 2]} лома за срабатывание. Без лома или с выключенным форсажем — как уровень 1.</span>`;
       if (c) t += `<br><span class=dim>Нанесено урона: ${Math.round(c.dmg)} · продажа: ${A.sellVal(c)}${l[0] === 'b' && !c.live ? ' · <span style="color:#ff7a6b">не подключён: слева в строке нет триггера' + (id === 'mir' ? ' или сверху нечего копировать' : '') + '</span>' : ''}</span>`;
     }
   }
@@ -89,7 +94,7 @@ function ui() {
 
 function act(a) {
   if (!g) return;
-  if (a === 'pause') paused = !paused; else if (a.startsWith('sp')) speed = +a.slice(2);
+  if (a === 'pause') paused = !paused; else if (a === 'boost') g.boost = !g.boost; else if (a.startsWith('sp')) speed = +a.slice(2);
   else if (a === 'next') A.callNext(g); else if (a === 'reroll') A.reroll(g) || say('Не хватает лома');
   else if (a === 'col') A.expand(g, 'col') || say('Не хватает лома'); else if (a === 'rowx') A.expand(g, 'row') || say('Не хватает лома');
   else if (a === 'repair') A.repair(g) || say('Не хватает лома или ядро целое');
@@ -107,13 +112,15 @@ side.addEventListener('mousedown', e => {
   else if ((l[0] === 'b' ? g.board[l[1]][l[2]] : g.bench[l[1]])) sel = l;
   ui();
 });
+side.addEventListener('wheel', e => { const l = g && locOf(e.target); if (l && l[0] !== 's' && A.rotate(g, l, e.deltaY > 0 ? 1 : -1)) { e.preventDefault(); ui(); } }, { passive: false });
 side.addEventListener('contextmenu', e => e.preventDefault());
 side.addEventListener('mouseover', e => { hov = locOf(e.target); });
 addEventListener('keydown', e => {
   if (!g) return;
   const k = e.code;
   if (k === 'Space') { e.preventDefault(); act('pause'); } else if (k === 'Digit1') act('sp1'); else if (k === 'Digit2') act('sp2'); else if (k === 'Digit3') act('sp4');
-  else if (k === 'KeyR') act('reroll'); else if (k === 'KeyN') act('next'); else if (k === 'Escape') { sel = null; ui(); }
+  else if (k === 'KeyE') { const l = hov || sel; if (l && l[0] !== 's' && A.rotate(g, l, 1)) ui(); }
+  else if (k === 'KeyR') act('reroll'); else if (k === 'KeyF') act('boost'); else if (k === 'KeyN') act('next'); else if (k === 'Escape') { sel = null; ui(); }
 });
 
 function draw() {
@@ -131,7 +138,9 @@ function draw() {
   x.globalAlpha = 1;
   for (const e of g.en) {
     const d = A.E[e.id];
-    x.fillStyle = d.col; x.beginPath(); x.arc(e.x, e.y, e.r, 0, 7); x.fill();
+    x.globalAlpha = e.inv ? .3 : 1; x.fillStyle = d.col; x.beginPath(); x.arc(e.x, e.y, e.r, 0, 7); x.fill(); x.globalAlpha = 1;
+    if (e.inv) { x.strokeStyle = d.col; x.lineWidth = 1; x.setLineDash([3, 3]); x.beginPath(); x.arc(e.x, e.y, e.r + 3, 0, 7); x.stroke(); x.setLineDash([]); }
+    if (d.echo) { x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(e.x, e.y, e.r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, e.ch / d.echo)); x.stroke(); }
     if (e.burnT > 0) { x.strokeStyle = '#ff8a3d'; x.lineWidth = 2; x.stroke(); }
     if (e.slow > 0) { x.strokeStyle = '#9fe3ff'; x.lineWidth = 2; x.beginPath(); x.arc(e.x, e.y, e.r + 2, 0, 7); x.stroke(); }
     if (e.hp < e.max) { x.fillStyle = '#000'; x.fillRect(e.x - e.r, e.y - e.r - 6, e.r * 2, 3); x.fillStyle = '#6de36d'; x.fillRect(e.x - e.r, e.y - e.r - 6, e.r * 2 * Math.max(0, e.hp / e.max), 3); }
@@ -157,7 +166,7 @@ function menu(end) {
     meta.un.push(...got); meta.runs++; meta.best = Math.max(meta.best, g.wave);
     if (g.won) { meta.asc = Math.max(meta.asc, g.asc + 1); }
     save();
-    h += `<h1>${g.won ? 'Ядро выстояло' : 'Ядро разрушено'}</h1><p>Волна ${g.wave} из ${g.last}, уничтожено ${g.kills}.</p>`;
+    h += `<h1>${g.won ? 'Ядро выстояло' : g.quit ? 'Забег брошен' : 'Ядро разрушено'}</h1><p>Волна ${g.wave} из ${g.last}, уничтожено ${g.kills}.</p>`;
     h += got.length ? `<p>Новые модули в магазине:</p><ul>${got.map(id => `<li><b>${A.M[id].i} ${A.M[id].n}</b> <span class="tg ${A.M[id].k}">${KN[A.M[id].k]}</span> — ${A.M[id].d(1)}</li>`).join('')}</ul>`
       : `<p class=dim>${meta.un.length >= A.LOCKED.length ? 'Все модули открыты.' : 'Новые модули открываются за 5-ю, 10-ю, 15-ю волну и за победу.'}</p>`;
     if (g.won) h += `<p>Открыт уровень угрозы ${g.asc + 1}: враги на 30% крепче. Выбирается на этом экране, по желанию.</p>`;
@@ -166,8 +175,9 @@ function menu(end) {
     <li>Строка платы читается слева направо. <span class="tg T">Триггер</span> запускает всё, что правее него, до следующего триггера.</li>
     <li><span class="tg M">Модификаторы</span> копятся и уходят в ближайший <span class="tg E">излучатель</span> справа.</li>
     <li><b>Детонатор</b> превращает остаток строки в заряд, который срабатывает в точке попадания.</li>
-    <li><span class="tg L">Связи</span> работают по вертикали: резонатор усиливает модули над и под собой.</li>
-    <li>Два одинаковых модуля одного уровня сливаются в ★. Потом ★ + ★ дают ★★.</li>
+    <li><span class="tg L">Связи</span> работают по вертикали: резонатор усиливает модули над и под собой. <b>Диод</b> поворачивает чтение платы, так что путь может идти вниз, назад и пересекать сам себя.</li>
+    <li>Два одинаковых модуля одного уровня сливаются в ★. Потом ★ + ★ дают ★★. Звёзды работают на форсаже: каждое срабатывание звёздного модуля сжигает немного лома. Форсаж выключается кнопкой или F.</li>
+    <li>Враг, дошедший до ядра, уничтожает случайный модуль на плате (не чаще раза в секунду). Щит, поглотивший удар целиком, от этого спасает.</li>
     <li>У врагов разная защита от кинетики, энергии и взрыва. Состав следующей волны виден заранее — перепаивай.</li>
     <li>20 волн, боссы на 10-й и 20-й. Сила между забегами не копится, открываются только новые модули.</li></ul>`;
   }
@@ -193,4 +203,6 @@ function frame(now) {
   draw(); requestAnimationFrame(frame);
 }
 menu(false); requestAnimationFrame(frame);
+// режим агента: только локально и только с ?agent=1 (см. agent/bridge.mjs)
+if (['127.0.0.1', 'localhost'].includes(location.hostname) && new URLSearchParams(location.search).get('agent') === '1') document.body.append(Object.assign(document.createElement('script'), { src: 'agent/page.js' }));
 </script></body></html>

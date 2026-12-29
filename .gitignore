@@ -1,2 +1,4 @@
 DISCOVERY.md
 .playwright-mcp/
+agent/venv-piper/
+agent/voices/
