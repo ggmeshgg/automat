@@ -52,7 +52,7 @@ const E = {
   heal:   { n: 'Узел', hp: 55, spd: 38, r: 10, dmg: 8, b: 4, cost: 5, from: 8, col: '#5be08f', heal: 1 },
   ghost:  { n: 'Фантом', hp: 30, spd: 60, r: 9, dmg: 9, b: 3, cost: 3.5, from: 7, col: '#b9a7ff', phase: 170, tip: 'неуязвим, пока не подойдёт к ядру вплотную' },
   siege:  { n: 'Осадник', hp: 70, spd: 36, r: 12, dmg: 14, b: 5, cost: 5.5, from: 9, col: '#ff9d5c', range: 260, siege: 1, tip: 'неуязвим на ходу; встаёт вдали и обстреливает ядро' },
-  echo:   { n: 'Эхо', hp: 60, spd: 34, r: 11, dmg: 10, b: 5, cost: 5, from: 8, col: '#ff5ea8', echo: 40, tip: 'считает твои снаряды: за каждые 40 бьёт лучом по ядру, не чаще двух раз в секунду' },
+  echo:   { n: 'Эхо', hp: 60, spd: 34, r: 11, dmg: 10, b: 5, cost: 5, from: 5, col: '#ff5ea8', echo: 40, tip: 'считает твои снаряды: за каждые 40 бьёт лучом по ядру, не чаще двух раз в секунду' },
   boss:   { n: 'Колосс', hp: 900, spd: 20, r: 26, dmg: 60, b: 40, cost: 0, from: 99, col: '#e0483e' },
 };
 
@@ -87,8 +87,9 @@ function newGame(o) {
 
 function genWave(g, w) {
   const avail = Object.keys(E).filter(id => E[id].from <= w && id !== 'grunt');
-  const feat = avail.length ? [pick(g, avail)] : [];
-  if (w > 4) feat.push(pick(g, avail));
+  // новый тип врага гарантированно приходит в той волне, с которой он открывается
+  const fresh = avail.filter(id => E[id].from === w), feat = fresh.length ? fresh : avail.length ? [pick(g, avail)] : [];
+  if (w > 4 && feat.length < 2) feat.push(pick(g, avail));
   let budget = 8 + 5 * w + .35 * w * w;
   const list = [], boss = w % 10 === 0;
   if (boss) { list.push('boss'); budget *= .5; }
