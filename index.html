@@ -32,6 +32,8 @@ button:hover{background:#2d3954}button.on{border-color:#ffd54a;color:#ffd54a}
 </div>
 <script src="game.js"></script>
 <script>
+// кто бил по ядру: «источник ядро+щит», по убыванию
+const byTxt = (g, n = 3) => Object.entries(g.by).sort((a, b) => b[1].hp + b[1].sh - a[1].hp - a[1].sh).slice(0, n).map(([k, v]) => `${k} ${Math.round(v.hp)}${v.sh >= 1 ? ` (+${Math.round(v.sh)} в щит)` : ''}`).join(' · ');
 const A = Automat, cv = document.getElementById('cv'), x = cv.getContext('2d'), side = document.getElementById('side'),
   info = document.getElementById('info'), ov = document.getElementById('ov');
 const KN = { T: 'триггер', E: 'излучатель', M: 'модификатор', L: 'связь' };
@@ -60,12 +62,12 @@ let seenK = 0, drain = 0, dT = 0, dS = 0; let mt = null, own = new Set(), pathSe
 function ui() {
   if (!g) { side.innerHTML = ''; return; }
   if (g.t < dT) { dT = g.t; dS = g.spent; drain = 0; } else if (g.t - dT >= 1) { drain = (g.spent - dS) / (g.t - dT); dT = g.t; dS = g.spent; }
-  if (g.knocks.length !== seenK) { if (g.knocks.length > seenK) { const k = g.knocks[g.knocks.length - 1]; say(`Удар уничтожил модуль: ${A.M[k.id].i} ${A.M[k.id].n}${'★'.repeat(k.lvl - 1)}`); sel = null; } seenK = g.knocks.length; }
+  if (g.knocks.length !== seenK) { if (g.knocks.length > seenK) { const k = g.knocks[g.knocks.length - 1]; say(`${k.mir ? 'Ядро задето, зеркало разбилось' : 'Удар уничтожил модуль'}: ${A.M[k.id].i} ${A.M[k.id].n}${'★'.repeat(k.lvl - 1)}`); sel = null; } seenK = g.knocks.length; }
   const ml = sel || hov; mt = null;
   if (ml) { if (ml[0] === 's') { if (g.shop[ml[1]]) mt = { id: g.shop[ml[1]], lvl: 1, loc: '' }; } else { const c = ml[0] === 'b' ? g.board[ml[1]][ml[2]] : g.bench[ml[1]]; if (c) mt = { id: c.id, lvl: c.lvl, loc: key(ml) }; } }
   own = new Set(); for (const c of g.board.flat().concat(g.bench)) if (c && c.lvl === 1 && !A.M[c.id].nomerge) own.add(c.id);
   pathSet = new Set(); if (ml && ml[0] === 'b') { const pc = g.board[ml[1]][ml[2]]; for (const pr of g.progs) if (pc && pr.path.includes(ml[1] + ',' + ml[2])) pr.path.forEach(k => pathSet.add(k)); }
-  let h = `<div class="box" id="hud"><div class=row><span>Волна <b>${g.wave}</b>/${g.last}</span><span class=hp>Ядро <b>${Math.ceil(g.hp)}</b></span><span class=sh>Щит <b>${Math.floor(g.shield)}</b></span><span class=sc>Лом <b>${g.scrap}</b>${drain > .05 ? ` −${drain.toFixed(1)}/с` : ''}</span><span class=dim>Угроза ${g.asc}</span><span class=dim>Снарядов ${g.pr.length}</span></div>
+  let h = `<div class="box" id="hud"><div class=row><span>Волна <b>${g.wave}</b>/${g.last}</span><span class=hp>Ядро <b>${Math.ceil(g.hp)}</b></span><span class=sh>Щит <b>${Math.floor(g.shield)}</b></span><span class=sc>Лом <b>${g.scrap}</b>${drain > .05 ? ` −${drain.toFixed(1)}/с` : ''}</span><span class=dim>Угроза ${g.asc}</span><span class=dim>Снарядов ${g.pr.length}</span></div>${byTxt(g) ? `<div class=dim style="margin-top:4px;font-size:12px">По ядру: ${byTxt(g)}</div>` : ''}
   <div class=row style="margin-top:6px"><button data-a=pause class="${paused ? 'on' : ''}">${paused ? '▶ Пуск' : '⏸ Пауза'} [пробел]</button>${[1, 2, 4].map((s, i) => `<button data-a=sp${s} class="${speed === s ? 'on' : ''}">×${s} [${i + 1}]</button>`).join('')}<button data-a=next>Волну сейчас [N]</button><button data-a=boost class="${g.boost ? 'on' : ''}">Форсаж ★ ${g.boost ? 'вкл' : 'выкл'} [F]</button></div></div>`;
   h += `<div class=box><h4>${g.next ? `Следующая волна ${g.next.w} через ${Math.max(0, Math.ceil(g.waveT))} с` : 'Последняя волна'}</h4>${g.next ? waveTxt(g.next) : 'Добей всех.'}</div>`;
   h += `<div class=box><h4>Магазин — зелёная рамка: такой уже есть, можно слить в ★</h4><div class=grid style="grid-template-columns:repeat(5,44px) 1fr">` +
@@ -86,7 +88,7 @@ function ui() {
     if (id) { const d = A.M[id], p = c ? A.effPow(g, c) : 1;
       t += `<b>${d.i} ${d.n}</b> <span class="tg ${d.k}">${KN[d.k]}</span>${c ? ` ур. ${c.lvl}${p !== A.LV[c.lvl - 1] ? `, мощность ×${p.toFixed(2)}` : ''}` : ` — цена ${d.c}`}<br>${d.d(p)}${!d.nomerge && (c ? c.lvl < 3 : own.has(id)) ? `<br><span style="color:#6de36d">${c ? 'Положи на такой же модуль того же уровня' : 'У тебя уже есть такой: купи и положи поверх'} — сольются в ${'★'.repeat(c ? c.lvl : 1)} (мощность ×${A.LV[c ? c.lvl : 1]}).</span>` : ''}${c && c.as ? `<br>Сейчас копирует: <b>${A.M[c.as].i} ${A.M[c.as].n}${c.pre ? ' + ' + c.pre.map(q => A.M[q.id].i + ' ' + A.M[q.id].n).join(', ') : ''}</b> — ${A.M[c.as].d(p)}` : ''}`;
       if (c && c.lvl > 1) t += `<br><span class=sc>★ работает на форсаже: ${A.FUEL[c.lvl - 2]} лома за срабатывание. Без лома или с выключенным форсажем — как уровень 1.</span>`;
-      if (c) t += `<br><span class=dim>Нанесено урона: ${Math.round(c.dmg)} · продажа: ${A.sellVal(c)}${l[0] === 'b' && !c.live ? ' · <span style="color:#ff7a6b">не подключён: слева в строке нет триггера' + (id === 'mir' ? ' или сверху нечего копировать' : '') + '</span>' : ''}</span>`;
+      if (c) t += `<br><span class=dim>Нанесено урона: ${Math.round(c.dmg)}${c.sh ? ` · снарядов ${c.sh}, мимо ${Math.round(100 * (c.ms || 0) / c.sh)}%` : ''} · продажа: ${A.sellVal(c)}${l[0] === 'b' && !c.live ? ' · <span style="color:#ff7a6b">не подключён: слева в строке нет триггера' + (id === 'mir' ? ' или сверху нечего копировать' : '') + '</span>' : ''}</span>`;
     }
   }
   info.innerHTML = t || '<span class=dim>Наведи на модуль, чтобы увидеть описание. Триггер запускает всё правее себя до следующего триггера; модификаторы копятся и уходят в ближайший излучатель справа.</span>';
@@ -138,16 +140,22 @@ function draw() {
   x.globalAlpha = 1;
   for (const e of g.en) {
     const d = A.E[e.id];
-    x.globalAlpha = e.inv ? .3 : 1; x.fillStyle = d.col; x.beginPath(); x.arc(e.x, e.y, e.r, 0, 7); x.fill(); x.globalAlpha = 1;
+    x.globalAlpha = e.inv && !d.ram ? .3 : 1; x.fillStyle = d.col; x.beginPath(); x.arc(e.x, e.y, e.r, 0, 7); x.fill(); x.globalAlpha = 1;
     if (e.inv) { x.strokeStyle = d.col; x.lineWidth = 1; x.setLineDash([3, 3]); x.beginPath(); x.arc(e.x, e.y, e.r + 3, 0, 7); x.stroke(); x.setLineDash([]); }
-    if (d.echo) { x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(e.x, e.y, e.r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, e.ch / d.echo)); x.stroke(); }
+    if (d.twin) { x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i < 6; i++) x.lineTo(e.x + Math.cos(i * Math.PI / 3) * 14, e.y + Math.sin(i * Math.PI / 3) * 14); x.closePath(); x.stroke(); }
+    if (d.echo) { x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(e.x, e.y, e.r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, e.ch / A.echoN(g))); x.stroke(); }
     if (e.burnT > 0) { x.strokeStyle = '#ff8a3d'; x.lineWidth = 2; x.stroke(); }
+    if (e.bleedT > 0) { x.fillStyle = '#e0304a'; x.beginPath(); x.arc(e.x, e.y, 3, 0, 7); x.fill(); }
+    if (e.linkT > 0 && !e.inv) { x.strokeStyle = '#ffd95e'; x.globalAlpha = .45; x.lineWidth = 1; x.beginPath(); x.moveTo(g.CX, g.CY); x.lineTo(e.x, e.y); x.stroke(); x.globalAlpha = 1; }
     if (e.slow > 0) { x.strokeStyle = '#9fe3ff'; x.lineWidth = 2; x.beginPath(); x.arc(e.x, e.y, e.r + 2, 0, 7); x.stroke(); }
     if (e.hp < e.max) { x.fillStyle = '#000'; x.fillRect(e.x - e.r, e.y - e.r - 6, e.r * 2, 3); x.fillStyle = '#6de36d'; x.fillRect(e.x - e.r, e.y - e.r - 6, e.r * 2 * Math.max(0, e.hp / e.max), 3); }
   }
+  // снаряды. Мин бывают тысячи: рисуем их квадратиками через fillRect — замеры показали, что это на порядок быстрее дуг (и по одной, и общим путём)
+  x.lineWidth = 2; let col = null;
   for (const p of g.pr) {
-    x.strokeStyle = x.fillStyle = TC[p.ty]; x.lineWidth = 2;
-    if (p.orb) { x.beginPath(); x.arc(p.x, p.y, 5, 0, 7); x.fill(); }
+    const c = p.foe ? '#ff3b3b' : TC[p.ty]; if (c !== col) x.strokeStyle = x.fillStyle = col = c;
+    if (p.mine) { if (p.life < 1) { x.globalAlpha = Math.max(0, p.life); x.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); x.globalAlpha = 1; } else x.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); }
+    else if (p.orb) { x.beginPath(); x.arc(p.x, p.y, 5, 0, 7); x.fill(); }
     else { x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x - p.vx * .025, p.y - p.vy * .025); x.stroke(); }
   }
   // ядро
@@ -166,7 +174,7 @@ function menu(end) {
     meta.un.push(...got); meta.runs++; meta.best = Math.max(meta.best, g.wave);
     if (g.won) { meta.asc = Math.max(meta.asc, g.asc + 1); }
     save();
-    h += `<h1>${g.won ? 'Ядро выстояло' : g.quit ? 'Забег брошен' : 'Ядро разрушено'}</h1><p>Волна ${g.wave} из ${g.last}, уничтожено ${g.kills}.</p>`;
+    h += `<h1>${g.won ? 'Ядро выстояло' : g.quit ? 'Забег брошен' : 'Ядро разрушено'}</h1><p>Волна ${g.wave} из ${g.last}, уничтожено ${g.kills}.</p>${byTxt(g, 9) ? `<p class=dim>Урон по ядру: ${byTxt(g, 9)}</p>` : ''}`;
     h += got.length ? `<p>Новые модули в магазине:</p><ul>${got.map(id => `<li><b>${A.M[id].i} ${A.M[id].n}</b> <span class="tg ${A.M[id].k}">${KN[A.M[id].k]}</span> — ${A.M[id].d(1)}</li>`).join('')}</ul>`
       : `<p class=dim>${meta.un.length >= A.LOCKED.length ? 'Все модули открыты.' : 'Новые модули открываются за 5-ю, 10-ю, 15-ю волну и за победу.'}</p>`;
     if (g.won) h += `<p>Открыт уровень угрозы ${g.asc + 1}: враги на 30% крепче. Выбирается на этом экране, по желанию.</p>`;
@@ -178,6 +186,7 @@ function menu(end) {
     <li><span class="tg L">Связи</span> работают по вертикали: резонатор усиливает модули над и под собой. <b>Диод</b> поворачивает чтение платы, так что путь может идти вниз, назад и пересекать сам себя.</li>
     <li>Два одинаковых модуля одного уровня сливаются в ★. Потом ★ + ★ дают ★★. Звёзды работают на форсаже: каждое срабатывание звёздного модуля сжигает немного лома. Форсаж выключается кнопкой или F.</li>
     <li>Босс, дошедший до ядра, уничтожает случайный модуль на плате. Щит, поглотивший удар целиком, от этого спасает.</li>
+    <li>Зеркала хрупкие: любой удар, дошедший до ядра мимо щита, разбивает одно случайное зеркало на плате (не чаще раза в секунду).</li>
     <li>У врагов разная защита от кинетики, энергии и взрыва. Состав следующей волны виден заранее — перепаивай.</li>
     <li>20 волн, боссы на 10-й и 20-й. Сила между забегами не копится, открываются только новые модули.</li></ul>`;
   }
